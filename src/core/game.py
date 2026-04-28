@@ -92,18 +92,29 @@ class Game:
     
     def _handle_events(self):
         for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                self.running = False
-            
-            elif event.type == pygame.KEYDOWN:
-                if self.game_state == "playing":
-                    self._handle_game_input(event)
-                elif self.game_state == "menu":
-                    self._handle_menu_input(event)
-                elif self.game_state == "paused":
-                    self._handle_pause_input(event)
+            if self.game_state == "menu":
+                # 菜单状态下，让 main_menu 处理事件
+                if self.main_menu:
+                    self.main_menu.process_events(event)
+            else:
+                # 游戏状态下，游戏处理事件
+                if event.type == pygame.QUIT:
+                    self.running = False
+                
+                elif event.type == pygame.KEYDOWN:
+                    if self.game_state == "playing":
+                        self._handle_game_input(event)
+                    elif self.game_state == "paused":
+                        self._handle_pause_input(event)
     
     def _handle_game_input(self, event):
+        # 首先处理 UI 事件（背包、制作、建造界面）
+        if self.game_ui:
+            # 如果 UI 界面打开，优先处理 UI 事件
+            if self.game_ui.show_inventory or self.game_ui.show_crafting or self.game_ui.show_building:
+                self.game_ui.handle_input(event)
+                return
+        
         # 游戏中的输入处理
         if event.key == pygame.K_ESCAPE:
             self._toggle_pause()
@@ -186,7 +197,7 @@ class Game:
             
             # 添加事件日志
             terrain = self.map_system.get_terrain(new_x, new_y)
-            self._add_event_log("移动", f"移动到 {terrain} ({new_x}, {new_y})")
+            self._add_event_log("Move", f"Moved to {terrain} ({new_x}, {new_y})")
             
             # 检查是否有动物
             self._check_animal_encounter()
@@ -213,11 +224,15 @@ class Game:
                 
                 add_success, add_message = self.player.add_item(item_name, actual_amount)
                 if add_success:
-                    self._add_event_log("采集", f"采集到 {actual_amount} 个 {item_name}")
+                    self._add_event_log("Gather", f"Gathered {actual_amount} x {item_name}")
+                    if self.game_ui:
+                        self.game_ui.add_message(f"Gathered {actual_amount} x {item_name}", self.config.GREEN)
                 else:
-                    self._add_event_log("采集", add_message)
+                    self._add_event_log("Gather", add_message)
         else:
-            self._add_event_log("采集", result)
+            self._add_event_log("Gather", result)
+            if self.game_ui:
+                self.game_ui.add_message(result, self.config.YELLOW)
     
     def _check_animal_encounter(self):
         if not self.player or not self.difficulty_config:
@@ -246,7 +261,9 @@ class Game:
                 animal = Animal(animal_type, x, y, self.config)
                 self.animals.append(animal)
                 
-                self._add_event_log("遭遇", f"遭遇 {animal_type}！")
+                self._add_event_log("Encounter", f"Encountered a {animal_type}!")
+                if self.game_ui:
+                    self.game_ui.add_message(f"WARNING: Encountered a {animal_type}!", self.config.RED)
     
     def _update(self, delta_time):
         if self.game_state == "menu":
@@ -271,6 +288,10 @@ class Game:
     def _update_game(self, delta_time):
         # 更新游戏时间
         self._update_game_time(delta_time)
+        
+        # 更新 UI
+        if self.game_ui:
+            self.game_ui.update(delta_time)
         
         # 更新天气系统
         if self.weather_system:
@@ -305,7 +326,9 @@ class Game:
                     damage = attack_result["damage"]
                     self.player.health -= damage
                     
-                    self._add_event_log("战斗", f"{animal.animal_type} 攻击了你，造成 {damage} 点伤害！")
+                    self._add_event_log("Combat", f"{animal.animal_type} attacked you for {damage} damage!")
+                    if self.game_ui:
+                        self.game_ui.add_message(f"{animal.animal_type} attacked you for {damage} damage!", self.config.RED)
                     
                     # 检查玩家是否死亡
                     if self.player.is_dead():
@@ -331,7 +354,9 @@ class Game:
         if game_days + 1 > self.day:
             # 新的一天
             self.day = game_days + 1
-            self._add_event_log("系统", f"第 {self.day} 天开始了")
+            self._add_event_log("System", f"Day {self.day} begins!")
+            if self.game_ui:
+                self.game_ui.add_message(f"Day {self.day} begins!", self.config.GREEN)
     
     def _update_pause(self, delta_time):
         # 暂停时不更新游戏逻辑
@@ -556,12 +581,12 @@ class Game:
         self.screen.blit(overlay, (0, 0))
         
         # 渲染暂停文本
-        pause_text = self.font_title.render("游戏暂停", True, self.config.WHITE)
+        pause_text = self.font_title.render("Game Paused", True, self.config.WHITE)
         text_rect = pause_text.get_rect(center=(self.config.SCREEN_WIDTH // 2, self.config.SCREEN_HEIGHT // 2 - 50))
         self.screen.blit(pause_text, text_rect)
         
         # 渲染继续提示
-        continue_text = self.font_medium.render("按 ESC 继续游戏", True, self.config.WHITE)
+        continue_text = self.font_medium.render("Press ESC to continue", True, self.config.WHITE)
         continue_rect = continue_text.get_rect(center=(self.config.SCREEN_WIDTH // 2, self.config.SCREEN_HEIGHT // 2 + 50))
         self.screen.blit(continue_text, continue_rect)
     
@@ -570,17 +595,17 @@ class Game:
         self.screen.fill(self.config.BLACK)
         
         # 游戏结束文本
-        game_over_text = self.font_title.render("游戏结束", True, self.config.RED)
+        game_over_text = self.font_title.render("Game Over", True, self.config.RED)
         text_rect = game_over_text.get_rect(center=(self.config.SCREEN_WIDTH // 2, self.config.SCREEN_HEIGHT // 2 - 100))
         self.screen.blit(game_over_text, text_rect)
         
         # 存活天数
-        days_text = self.font_large.render(f"你存活了 {self.day} 天", True, self.config.WHITE)
+        days_text = self.font_large.render(f"You survived {self.day} days", True, self.config.WHITE)
         days_rect = days_text.get_rect(center=(self.config.SCREEN_WIDTH // 2, self.config.SCREEN_HEIGHT // 2))
         self.screen.blit(days_text, days_rect)
         
         # 返回菜单提示
-        menu_text = self.font_medium.render("按任意键返回主菜单", True, self.config.WHITE)
+        menu_text = self.font_medium.render("Press any key to return to menu", True, self.config.WHITE)
         menu_rect = menu_text.get_rect(center=(self.config.SCREEN_WIDTH // 2, self.config.SCREEN_HEIGHT // 2 + 100))
         self.screen.blit(menu_text, menu_rect)
     
@@ -626,11 +651,20 @@ class Game:
         
         # 初始化事件日志
         self.event_log = []
-        self._add_event_log("系统", f"游戏开始，难度: {difficulty}")
-        self._add_event_log("系统", f"你醒来发现自己在一片荒野中...")
+        self._add_event_log("System", f"Game started, difficulty: {difficulty}")
+        self._add_event_log("Story", "You wake up in a harsh wilderness...")
+        self._add_event_log("Story", "The cold wind cuts through your clothes.")
+        self._add_event_log("Hint", "Use WASD or Arrow keys to move")
+        self._add_event_log("Hint", "Press E to gather resources")
+        self._add_event_log("Hint", "Press I to open inventory")
         
         # 初始化UI
         self.game_ui = GameUI(self.screen, self.config, self, self.font_small, self.font_medium, self.font_large)
+        
+        # 添加欢迎消息
+        self.game_ui.add_message("You wake up in a harsh wilderness...", self.config.YELLOW)
+        self.game_ui.add_message("The cold wind cuts through your clothes.", self.config.CYAN)
+        self.game_ui.add_message("Use WASD/Arrow keys to move, E to gather, I for inventory", self.config.GREEN)
         
         # 切换到游戏状态
         self.game_state = "playing"
@@ -708,20 +742,26 @@ class Game:
         # 切换到游戏状态
         self.game_state = "playing"
         
-        self._add_event_log("系统", "存档加载成功")
+        self._add_event_log("System", "Save loaded successfully")
+        if self.game_ui:
+            self.game_ui.add_message("Save loaded successfully!", self.config.GREEN)
         
         return True
     
     def _quick_save(self):
         # 快速保存
         if not self.current_save_id:
-            self._add_event_log("系统", "没有可保存的存档")
+            self._add_event_log("System", "No save to save")
+            if self.game_ui:
+                self.game_ui.add_message("No save to save!", self.config.YELLOW)
             return
         
         game_state = self._get_game_state()
         self.database.save_game(self.current_save_id, game_state)
         
-        self._add_event_log("系统", "游戏已保存")
+        self._add_event_log("System", "Game saved")
+        if self.game_ui:
+            self.game_ui.add_message("Game saved!", self.config.GREEN)
     
     def _quick_load(self):
         # 快速加载
@@ -784,7 +824,7 @@ class Game:
                 self.database.delete_save(self.current_save_id)
                 self.current_save_id = None
         
-        self._add_event_log("系统", "你死了...")
+        self._add_event_log("System", "You died...")
     
     def _quit_game(self):
         # 退出游戏
