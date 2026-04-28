@@ -65,28 +65,18 @@ class Game:
         self.font_large = None
         self.font_title = None
     
-    def _get_font(self, size):
-        # 安全获取字体
-        try:
-            # 尝试使用系统中文字体
-            chinese_fonts = ["simhei", "msyh", "simsun", "SimHei", "Microsoft YaHei"]
-            for font_name in chinese_fonts:
-                try:
-                    return pygame.font.SysFont(font_name, size)
-                except:
-                    continue
-            # 如果中文字体都不可用，使用默认字体
-            return pygame.font.Font(None, size)
-        except:
-            # 任何错误都使用默认字体
-            return pygame.font.Font(None, size)
-    
     def _init_fonts(self):
-        # 初始化字体
-        self.font_small = self._get_font(self.config.font_size_small)
-        self.font_medium = self._get_font(self.config.font_size_medium)
-        self.font_large = self._get_font(self.config.font_size_large)
-        self.font_title = self._get_font(self.config.font_size_title)
+        # 初始化字体 - 使用默认字体避免 SysFont bug
+        try:
+            self.font_small = pygame.font.Font(None, self.config.font_size_small)
+            self.font_medium = pygame.font.Font(None, self.config.font_size_medium)
+            self.font_large = pygame.font.Font(None, self.config.font_size_large)
+            self.font_title = pygame.font.Font(None, self.config.font_size_title)
+        except:
+            self.font_small = pygame.font.Font(None, self.config.font_size_small)
+            self.font_medium = pygame.font.Font(None, self.config.font_size_medium)
+            self.font_large = pygame.font.Font(None, self.config.font_size_large)
+            self.font_title = pygame.font.Font(None, self.config.font_size_title)
     
     def run(self):
         self._init_fonts()
