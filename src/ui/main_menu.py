@@ -70,8 +70,30 @@ class MainMenu:
             self._render_new_game_menu()
         elif self.menu_state == "load_game":
             self._render_load_game_menu()
+    
+    def process_events(self, event):
+        if event.type == pygame.QUIT:
+            self.quit_callback()
         
-        self._handle_input()
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            mouse_pos = pygame.mouse.get_pos()
+            
+            if self.menu_state == "main":
+                self._handle_main_menu_click(mouse_pos)
+            elif self.menu_state == "new_game":
+                self._handle_new_game_click(mouse_pos)
+            elif self.menu_state == "load_game":
+                self._handle_load_game_click(mouse_pos)
+        
+        elif event.type == pygame.KEYDOWN:
+            if self.menu_state == "new_game":
+                if event.key == pygame.K_BACKSPACE:
+                    self.save_name = self.save_name[:-1]
+                elif event.key == pygame.K_RETURN:
+                    self._start_new_game()
+                else:
+                    if len(self.save_name) < 20 and event.unicode.isprintable():
+                        self.save_name += event.unicode
     
     def _render_background(self):
         gradient = pygame.Surface((self.config.SCREEN_WIDTH, self.config.SCREEN_HEIGHT))
